@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Analizador de bitácora</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#eef1f4;--surface:#fff;--ink:#1b2430;--muted:#5b6776;--accent:#0f5f7a;--accent-ink:#fff;--line:#d5dbe2;
+--alta:#1f7a4d;--upd:#0f5f7a;--baja:#b3392f;--react:#8a5a00;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12171d;--surface:#1a2129;--ink:#e7ecf1;--muted:#9aa7b5;--accent:#5cb8d6;--accent-ink:#0b1a21;--line:#2b3541;--alta:#5fcf93;--upd:#5cb8d6;--baja:#ff8a7e;--react:#e8b04a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12171d;--surface:#1a2129;--ink:#e7ecf1;--muted:#9aa7b5;--accent:#5cb8d6;--accent-ink:#0b1a21;--line:#2b3541;--alta:#5fcf93;--upd:#5cb8d6;--baja:#ff8a7e;--react:#e8b04a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "Public Sans",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:26px;line-height:1.2;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 22px;max-width:62ch}
+.drop{border:2px dashed var(--line);border-radius:10px;background:var(--surface);padding:34px 20px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop.over,.drop:hover,.drop:focus-visible{border-color:var(--accent);outline:none}
+.drop b{display:block;font-size:17px;margin-bottom:4px}
+.drop span{color:var(--muted)}
+.err{color:var(--baja);margin-top:10px;font-weight:500}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:6px;padding:8px 14px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app[hidden]{display:none}
+.top{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+.top .acts{display:flex;gap:8px;flex-wrap:wrap}
+.file{color:var(--muted);font-size:13px}
+.sync{color:var(--muted);font-size:13px;margin:0 0 14px;min-height:20px}
+.sync.bad{color:var(--baja)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.stat small{color:var(--muted);display:block}
+.stat strong{font-size:22px;font-weight:700}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:9px 14px;font-weight:600;color:var(--muted)}
+.tab[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+.users{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.u{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px}
+.u h3{margin:0;font:600 16px "Public Sans",sans-serif;display:flex;justify-content:space-between;gap:8px}
+.u h3 em{font:700 16px "Public Sans",sans-serif;font-style:normal;color:var(--accent)}
+.idl{font:400 12px "IBM Plex Mono",monospace;color:var(--muted);margin-top:2px;word-break:break-all}
+.nom{font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{font-size:12.5px;border:1px solid currentColor;border-radius:99px;padding:1px 9px;font-weight:600}
+.k-SAVE{color:var(--alta)}.k-UPDATE{color:var(--upd)}.k-BAJA{color:var(--baja)}.k-REACTIVAR{color:var(--react)}.k-otro{color:var(--muted)}
+.rng{color:var(--muted);font-size:13px;margin-bottom:8px}
+.hrs{display:flex;align-items:flex-end;gap:2px;height:34px;margin-bottom:4px}
+.hrs i{flex:1;background:var(--accent);opacity:.85;border-radius:2px 2px 0 0;min-height:2px}
+.hrs i.z{background:var(--line);opacity:1}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-bottom:10px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+.filters select,.filters input[type=search]{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
+.filters input[type=search]{flex:1 1 180px}
+.filters label{color:var(--muted);font-size:13px;display:flex;gap:5px;align-items:center}
+.wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.t{white-space:nowrap;font:500 13.5px "IBM Plex Mono",monospace}
+td.m{white-space:nowrap;font-weight:600}
+.cnt{color:var(--muted);font-size:13px;margin:0 0 8px}
+.empty{padding:26px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Analizador de bitácora</h1>
+<p class="sub">Sube el CSV de la bitácora y revisa qué movimientos hizo cada usuario y a qué hora. Los nombres se toman de la hoja BD PERSONAL WEB (Google Sheets) y cada archivo que subas se guarda en un histórico sin duplicar movimientos.</p>
+
+<div id="drop" class="drop" tabindex="0" role="button" aria-label="Subir archivo CSV">
+<b>Arrastra tu archivo CSV aquí</b><span>o haz clic para elegirlo</span>
+<input id="file" type="file" accept=".csv,text/csv" hidden>
+</div>
+<div style="margin-top:10px"><button class="btn ghost" id="hist0">Ver histórico guardado</button></div>
+<div id="err" class="err" role="alert"></div>
+
+<div id="app" hidden>
+<div class="top"><span class="file" id="fname"></span>
+<div class="acts"><button class="btn ghost" id="hist">Ver histórico completo</button><button class="btn ghost" id="again">Cargar otro archivo</button></div></div>
+<p class="sync" id="sync"></p>
+<div class="stats" id="stats"></div>
+<div class="tabs" role="tablist">
+<button class="tab" role="tab" id="t-u" aria-selected="true">Por usuario</button>
+<button class="tab" role="tab" id="t-b" aria-selected="false">Bitácora completa</button>
+</div>
+<section id="v-u"><div class="users" id="users"></div></section>
+<section id="v-b" hidden>
+<div class="filters">
+<select id="fu" aria-label="Usuario"></select>
+<select id="fa" aria-label="Movimiento"></select>
+<select id="fd" aria-label="Fecha"></select>
+<input id="fq" type="search" placeholder="Buscar usuario, empleado, folio o motivo">
+<label><input id="fr" type="checkbox"> Más recientes primero</label>
+<button class="btn" id="exp">Descargar CSV</button>
+</div>
+<p class="cnt" id="cnt"></p>
+<div class="wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Usuario</th><th>Movimiento</th><th>Detalle</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</div>
+</main>
+<script>
+/* ===== CONFIGURACIÓN: PEGA AQUÍ LA URL /exec DE TU APPS SCRIPT (Code_Soporte.gs, la misma de BETABOT Soporte) ===== */
+const API_URL='https://script.google.com/macros/s/AKfycbzYwEizUhbk34uWiK1XBkA9n-mrmBjCUvY5cqj3FUmuFA8b9Z1SbukuXxCucVDEJdw/exec';
+/* ======================================================================================= */
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MOV={SAVE_EMPLEADO_BETA:['Alta de empleado','SAVE'],UPDATE_EMPLEADO_BETA:['Actualización de empleado','UPDATE'],BAJA_EMPLEADO:['Baja de empleado','BAJA'],REACTIVAR_EMPLEADO:['Reactivación de empleado','REACTIVAR']};
+const mov=a=>MOV[a]||[a.replace(/_/g,' ').toLowerCase().replace(/^./,c=>c.toUpperCase()),'otro'];
+let data=[],fname='',names={};
+const apiOk=()=>API_URL&&!API_URL.startsWith('PEGA');
+const nm=id=>names[String(id||'').trim().toLowerCase()]||'';
+const who=id=>nm(id)||id;
+
+const ERR={token_invalido:'La clave es incorrecta.',token_sin_configurar:'Falta cambiar TOKEN_BITACORA en Code_Soporte.gs.',accion_no_valida:'El script no tiene el módulo de bitácora: pega el Code_Soporte.gs nuevo y crea una nueva versión de la implementación.'};
+function getToken(){
+  let t='';try{t=sessionStorage.getItem('bitToken')||''}catch(e){}
+  if(!t){t=(prompt('Clave del analizador de bitácora:')||'').trim();if(t){try{sessionStorage.setItem('bitToken',t)}catch(e){}}}
+  return t}
+/* Todas las llamadas son POST protegidas con la clave (el script devuelve nombres de empleados) */
+async function api(accion,payload){
+  const token=getToken();
+  if(!token)throw new Error('Se necesita la clave para continuar.');
+  const r=await fetch(API_URL,{method:'POST',body:JSON.stringify(Object.assign({accion,token},payload||{}))});
+  const j=await r.json();
+  if(!j.ok){if(j.error==='token_invalido'){try{sessionStorage.removeItem('bitToken')}catch(e){}}throw new Error(ERR[j.error]||j.error||'Error del servidor')}
+  return j}
+
+function parseCSV(t){
+  if(t.charCodeAt(0)===0xFEFF)t=t.slice(1);
+  const rows=[];let r=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;
+    else if(c===','){r.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';if(r.length>1||r[0]!=='')rows.push(r);r=[]}
+    else f+=c}
+  if(f!==''||r.length){r.push(f);rows.push(r)}
+  return rows}
+
+const fdate=s=>s?String(s).slice(0,10):'';
+function detail(a,b,ch){
+  const nom=[b.nombre,b.apellidoPaterno,b.apellidoMaterno].filter(Boolean).join(' ');
+  let d;
+  if(a==='SAVE_EMPLEADO_BETA')d=`Dio de alta a ${nom||'—'} (${b.empId||b.consecutivo||'—'})`;
+  else if(a==='UPDATE_EMPLEADO_BETA')d=`Actualizó los datos de ${nom||'—'} (${b.empId||b.consecutivo||'—'})`;
+  else if(a==='BAJA_EMPLEADO')d=`Dio de baja a ${b.numEmpleado||'—'}${b.motivoBaja?' · Motivo: '+b.motivoBaja:''}${b.fechaBaja?' · Fecha de baja: '+fdate(b.fechaBaja):''}`;
+  else if(a==='REACTIVAR_EMPLEADO')d=`Reactivó a ${b.numEmpleado||'—'}${b.fechaAlta?' · Fecha de alta: '+fdate(b.fechaAlta):''}${b.fkProveedor!=null?' · Proveedor: '+b.fkProveedor:''}`;
+  else d=b.mensaje||Object.entries(b).slice(0,4).map(([k,v])=>k+': '+v).join(' · ')||'—';
+  if(Array.isArray(ch)&&ch.length)d+=` · ${ch.length} campo(s) modificado(s)`;
+  return d}
+
+function mkRow(ts,actor,accion,det){
+  const [fecha,hora]=ts.split(/[ T]/);
+  return{ts,fecha:fecha||'',hora:(hora||'').slice(0,8),actor,accion,mov:mov(accion),det}}
+const byTs=(a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0;
+
+function load(text,name){
+  const rows=parseCSV(text);
+  if(rows.length<2)throw new Error('El archivo está vacío.');
+  const h=rows[0].map(x=>x.trim().toLowerCase());
+  const ix=n=>h.indexOf(n);
+  const [it,ia,ic,ib]=['event_timestamp','actor_id','accion','cambio'].map(ix);
+  if(it<0||ia<0||ic<0)throw new Error('No encontré las columnas event_timestamp, actor_id y accion. Revisa que sea el CSV de la bitácora.');
+  const arr=rows.slice(1).map(r=>{
+    let c={},snap={};
+    try{c=JSON.parse(r[ib]||'{}')}catch(e){}
+    try{snap=typeof c.snapshot==='string'?JSON.parse(c.snapshot):(c.snapshot||{})}catch(e){}
+    const b=(snap&&snap.body)||{};
+    const accion=(r[ic]||'').trim();
+    return mkRow((r[it]||'').trim(),(r[ia]||'').trim(),accion,detail(accion,b,c.changes))
+  }).filter(x=>x.ts).sort(byTs);
+  if(!arr.length)throw new Error('No hay movimientos en el archivo.');
+  data=arr;fname=name;show();sync()}
+
+/* Trae nombres y guarda el archivo en el histórico (sin duplicar) */
+async function sync(){
+  const s=$('sync');s.className='sync';
+  if(!apiOk()){s.className='sync bad';s.textContent='Falta configurar API_URL: no se muestran nombres ni se guarda histórico.';return}
+  try{
+    s.textContent='Consultando nombres…';
+    names=(await api('bitacora_nombres')).usuarios||{};refresh();
+    let nuevos=0,dup=0;
+    for(let i=0;i<data.length;i+=400){
+      s.textContent=`Guardando en histórico… ${Math.min(i+400,data.length)} de ${data.length}`;
+      const rows=data.slice(i,i+400).map(x=>({ts:x.ts,actor:x.actor,accion:x.accion,det:x.det}));
+      const j=await api('bitacora_guardar',{rows});
+      nuevos+=j.nuevos;dup+=j.duplicados;}
+    s.textContent=`Histórico actualizado: ${nuevos} movimientos nuevos, ${dup} ya existían.`+(data.some(x=>!nm(x.actor))?' Hay actor_id que no están en BD PERSONAL WEB y se muestran solo con su ID.':'')
+  }catch(e){s.className='sync bad';s.textContent='No se pudo conectar con Google Sheets: '+e.message}}
+
+async function verHistorico(btn){
+  $('err').textContent='';
+  if(!apiOk()){$('err').textContent='Falta configurar API_URL en el archivo.';return}
+  const old=btn.textContent;btn.disabled=true;btn.textContent='Cargando…';
+  try{
+    const j=await api('bitacora_historico');
+    names=j.usuarios||{};
+    data=(j.rows||[]).filter(x=>x.ts).map(x=>mkRow(x.ts,x.actor,x.accion,x.det)).sort(byTs);
+    if(!data.length)throw new Error('El histórico está vacío. Sube primero un CSV.');
+    fname='Histórico completo (Google Sheets)';show();
+    $('sync').className='sync';$('sync').textContent='Mostrando todo lo guardado en la hoja HISTORICO.';
+  }catch(e){$('err').textContent=e.message}
+  btn.disabled=false;btn.textContent=old}
+
+function fillUsers(){
+  const cur=$('fu').value;
+  const users=[...new Set(data.map(d=>d.actor))].sort((a,b)=>who(a).localeCompare(who(b)));
+  $('fu').innerHTML='<option value="">Todos los usuarios</option>'+users.map(u=>`<option value="${esc(u)}">${esc(nm(u)?nm(u)+' ('+u+')':u)}</option>`).join('');
+  $('fu').value=users.includes(cur)?cur:''}
+
+function refresh(){fillUsers();renderUsers();renderRows()}
+
+function show(){
+  $('drop').hidden=true;$('hist0').parentElement.hidden=true;$('err').textContent='';$('app').hidden=false;$('fname').textContent=fname;
+  const users=[...new Set(data.map(d=>d.actor))],days=[...new Set(data.map(d=>d.fecha))];
+  $('stats').innerHTML=[['Movimientos',data.length],['Usuarios',users.length],['Primer registro',data[0].fecha+' '+data[0].hora],['Último registro',data.at(-1).fecha+' '+data.at(-1).hora]]
+    .map(([k,v])=>`<div class="stat"><small>${k}</small><strong style="font-size:${String(v).length>8?15:22}px">${esc(v)}</strong></div>`).join('');
+  const acts=[...new Set(data.map(d=>d.accion))];
+  $('fa').innerHTML='<option value="">Todos los movimientos</option>'+acts.map(a=>`<option value="${esc(a)}">${esc(mov(a)[0])}</option>`).join('');
+  $('fd').innerHTML='<option value="">Todas las fechas</option>'+days.map(d=>`<option>${d}</option>`).join('');
+  $('fu').value='';fillUsers();renderUsers();renderRows()}
+
+function renderUsers(){
+  const g={};data.forEach(d=>(g[d.actor]??=[]).push(d));
+  $('users').innerHTML=Object.entries(g).sort((a,b)=>b[1].length-a[1].length).map(([u,ev])=>{
+    const c={};ev.forEach(e=>c[e.accion]=(c[e.accion]||0)+1);
+    const hh=Array(24).fill(0);ev.forEach(e=>{const n=parseInt(e.hora.slice(0,2),10);if(n>=0&&n<24)hh[n]++});
+    const mx=Math.max(...hh);
+    const chips=Object.entries(c).map(([a,n])=>`<span class="chip k-${mov(a)[1]}">${n} · ${esc(mov(a)[0])}</span>`).join('');
+    const bars=hh.map((n,i)=>`<i class="${n?'':'z'}" style="height:${n?Math.max(12,n/mx*100):6}%" title="${String(i).padStart(2,'0')}:00 — ${n} movimiento(s)"></i>`).join('');
+    const a=ev[0],z=ev.at(-1),n=nm(u);
+    return`<article class="u"><h3><span>${esc(n||u)}</span><em>${ev.length}</em></h3>${n?`<div class="idl">${esc(u)}</div>`:''}<div class="chips">${chips}</div>
+<div class="rng">Primer movimiento ${a.fecha} ${a.hora}<br>Último movimiento ${z.fecha} ${z.hora}</div>
+<div class="hrs" aria-hidden="true">${bars}</div><div class="axis"><span>0 h</span><span>12 h</span><span>23 h</span></div>
+<button class="btn ghost" data-u="${esc(u)}">Ver sus movimientos</button></article>`}).join('')}
+
+function filtered(){
+  const u=$('fu').value,a=$('fa').value,d=$('fd').value,q=$('fq').value.trim().toLowerCase();
+  let r=data.filter(x=>(!u||x.actor===u)&&(!a||x.accion===a)&&(!d||x.fecha===d)&&(!q||(x.det+' '+x.actor+' '+nm(x.actor)).toLowerCase().includes(q)));
+  return $('fr').checked?r.slice().reverse():r}
+function renderRows(){
+  const r=filtered();
+  $('cnt').textContent=`${r.length} de ${data.length} movimientos`;
+  $('rows').innerHTML=r.length?r.map(x=>{const n=nm(x.actor);return`<tr><td class="t">${x.fecha}</td><td class="t">${x.hora}</td><td><span class="nom">${esc(n||x.actor)}</span>${n?`<div class="idl">${esc(x.actor)}</div>`:''}</td><td class="m k-${x.mov[1]}">${esc(x.mov[0])}</td><td>${esc(x.det)}</td></tr>`}).join(''):'<tr><td colspan="5" class="empty">Ningún movimiento coincide con los filtros. Quita alguno para ver más resultados.</td></tr>'}
+
+function tab(w){
+  $('t-u').setAttribute('aria-selected',w==='u');$('t-b').setAttribute('aria-selected',w==='b');
+  $('v-u').hidden=w!=='u';$('v-b').hidden=w!=='b'}
+$('t-u').onclick=()=>tab('u');$('t-b').onclick=()=>tab('b');
+$('users').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;$('fu').value=b.dataset.u;renderRows();tab('b')};
+['fu','fa','fd','fq','fr'].forEach(i=>$(i).addEventListener('input',renderRows));
+$('exp').onclick=()=>{
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const csv='\ufefffecha,hora,usuario_id,nombre,movimiento,detalle\n'+filtered().map(x=>[x.fecha,x.hora,x.actor,nm(x.actor),x.mov[0],x.det].map(q).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='bitacora_analizada.csv';a.click()};
+$('again').onclick=()=>{$('app').hidden=true;$('drop').hidden=false;$('hist0').parentElement.hidden=false;$('file').value='';$('sync').textContent=''};
+$('hist').onclick=e=>verHistorico(e.currentTarget);
+$('hist0').onclick=e=>verHistorico(e.currentTarget);
+
+function handle(f){
+  if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{try{load(rd.result,f.name)}catch(e){$('err').textContent=e.message}};
+  rd.onerror=()=>{$('err').textContent='No pude leer el archivo. Vuelve a intentarlo.'};
+  rd.readAsText(f,'utf-8')}
+const dz=$('drop');
+dz.onclick=()=>$('file').click();
+dz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+$('file').onchange=e=>handle(e.target.files[0]);
+['dragover','dragenter'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>handle(e.dataTransfer.files[0]));
+</script>
+</body>
+</html>
