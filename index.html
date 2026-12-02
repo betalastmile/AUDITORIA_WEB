@@ -6,6 +6,7 @@
 <title>Analizador de bitácora</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{--bg:#eef1f4;--surface:#fff;--ink:#1b2430;--muted:#5b6776;--accent:#0f5f7a;--accent-ink:#fff;--line:#d5dbe2;
 --alta:#1f7a4d;--upd:#0f5f7a;--baja:#b3392f;--react:#8a5a00;color-scheme:light;
@@ -59,6 +60,20 @@ button:disabled{opacity:.55;cursor:wait}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
 .filters select,.filters input[type=search]{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
 .filters input[type=search]{flex:1 1 180px}
+.filters input[type=date]{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
+#v-g{display:flex;flex-direction:column;gap:12px}#v-g[hidden]{display:none}#v-g .stats{margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px}
+.card h4{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;border-left:4px solid var(--accent);padding-left:9px}
+.card h4 small{color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0}
+.gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.cv{height:240px;position:relative}
+.sc{max-height:330px;overflow:auto}
+.rw{display:grid;grid-template-columns:1fr auto 52px;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.rw em{font-style:normal;color:var(--muted);text-align:right}.rw .bar{grid-column:1/4}
+.bar{height:5px;background:var(--line);border-radius:3px}.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.hm{display:grid;grid-template-columns:38px repeat(24,1fr);gap:2px;font-size:11px;text-align:center;min-width:640px}
+.hm u{text-decoration:none;border-radius:3px;min-height:22px;line-height:22px}
+.hm s{text-decoration:none;color:var(--muted)}.hm span{text-align:left;color:var(--muted);line-height:22px}
 .filters label{color:var(--muted);font-size:13px;display:flex;gap:5px;align-items:center}
 .wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;min-width:720px}
@@ -90,15 +105,20 @@ td.m{white-space:nowrap;font-weight:600}
 <div class="stats" id="stats"></div>
 <div class="tabs" role="tablist">
 <button class="tab" role="tab" id="t-u" aria-selected="true">Por usuario</button>
+<button class="tab" role="tab" id="t-g" aria-selected="false">Gráficas</button>
 <button class="tab" role="tab" id="t-b" aria-selected="false">Bitácora completa</button>
 </div>
-<section id="v-u"><div class="users" id="users"></div></section>
-<section id="v-b" hidden>
-<div class="filters">
+<div class="filters" id="flt" hidden>
 <select id="fu" aria-label="Usuario"></select>
 <select id="fa" aria-label="Movimiento"></select>
-<select id="fd" aria-label="Fecha"></select>
+<label>Desde <input id="fd" type="date"></label>
+<label>Hasta <input id="fh" type="date"></label>
 <input id="fq" type="search" placeholder="Buscar usuario, empleado, folio o motivo">
+</div>
+<section id="v-u"><div class="users" id="users"></div></section>
+<section id="v-g" hidden></section>
+<section id="v-b" hidden>
+<div class="filters">
 <label><input id="fr" type="checkbox"> Más recientes primero</label>
 <button class="btn" id="exp">Descargar CSV</button>
 </div>
@@ -218,7 +238,7 @@ function fillUsers(){
   $('fu').innerHTML='<option value="">Todos los usuarios</option>'+users.map(u=>`<option value="${esc(u)}">${esc(nm(u)?nm(u)+' ('+u+')':u)}</option>`).join('');
   $('fu').value=users.includes(cur)?cur:''}
 
-function refresh(){fillUsers();renderUsers();renderRows()}
+function refresh(){fillUsers();renderUsers();upd()}
 
 function show(){
   $('drop').hidden=true;$('hist0').parentElement.hidden=true;$('err').textContent='';$('app').hidden=false;$('fname').textContent=fname;
@@ -227,8 +247,8 @@ function show(){
     .map(([k,v])=>`<div class="stat"><small>${k}</small><strong style="font-size:${String(v).length>8?15:22}px">${esc(v)}</strong></div>`).join('');
   const acts=[...new Set(data.map(d=>d.accion))];
   $('fa').innerHTML='<option value="">Todos los movimientos</option>'+acts.map(a=>`<option value="${esc(a)}">${esc(mov(a)[0])}</option>`).join('');
-  $('fd').innerHTML='<option value="">Todas las fechas</option>'+days.map(d=>`<option>${d}</option>`).join('');
-  $('fu').value='';fillUsers();renderUsers();renderRows()}
+  $('fd').min=$('fh').min=days[0];$('fd').max=$('fh').max=days.at(-1);$('fd').value=$('fh').value=$('fq').value='';
+  $('fu').value='';fillUsers();renderUsers();upd();tab(TAB)}
 
 function renderUsers(){
   const g={};data.forEach(d=>(g[d.actor]??=[]).push(d));
@@ -245,20 +265,75 @@ function renderUsers(){
 <button class="btn ghost" data-u="${esc(u)}">Ver sus movimientos</button></article>`}).join('')}
 
 function filtered(){
-  const u=$('fu').value,a=$('fa').value,d=$('fd').value,q=$('fq').value.trim().toLowerCase();
-  let r=data.filter(x=>(!u||x.actor===u)&&(!a||x.accion===a)&&(!d||x.fecha===d)&&(!q||(x.det+' '+x.actor+' '+nm(x.actor)).toLowerCase().includes(q)));
+  const u=$('fu').value,a=$('fa').value,d=$('fd').value,h=$('fh').value,q=$('fq').value.trim().toLowerCase();
+  let r=data.filter(x=>(!u||x.actor===u)&&(!a||x.accion===a)&&(!d||x.fecha>=d)&&(!h||x.fecha<=h)&&(!q||(x.det+' '+x.actor+' '+nm(x.actor)).toLowerCase().includes(q)));
   return $('fr').checked?r.slice().reverse():r}
 function renderRows(){
   const r=filtered();
   $('cnt').textContent=`${r.length} de ${data.length} movimientos`;
   $('rows').innerHTML=r.length?r.map(x=>{const n=nm(x.actor);return`<tr><td class="t">${x.fecha}</td><td class="t">${x.hora}</td><td><span class="nom">${esc(n||x.actor)}</span>${n?`<div class="idl">${esc(x.actor)}</div>`:''}</td><td class="m k-${x.mov[1]}">${esc(x.mov[0])}</td><td>${esc(x.det)}</td></tr>`}).join(''):'<tr><td colspan="5" class="empty">Ningún movimiento coincide con los filtros. Quita alguno para ver más resultados.</td></tr>'}
 
-function tab(w){
-  $('t-u').setAttribute('aria-selected',w==='u');$('t-b').setAttribute('aria-selected',w==='b');
-  $('v-u').hidden=w!=='u';$('v-b').hidden=w!=='b'}
-$('t-u').onclick=()=>tab('u');$('t-b').onclick=()=>tab('b');
-$('users').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;$('fu').value=b.dataset.u;renderRows();tab('b')};
-['fu','fa','fd','fq','fr'].forEach(i=>$(i).addEventListener('input',renderRows));
+/* ===== GRÁFICAS (las mismas del Dashboard de Movimientos, aplicadas a la bitácora) ===== */
+let TAB='u';
+const DIAS=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'],HL=[...Array(24).keys()].map(h=>h+'h');
+const pc=(a,b)=>b?(a*100/b).toFixed(1)+'%':'—',hh=h=>h==null?'—':String(h).padStart(2,'0')+':00',win=h=>h==null?'—':String(h).padStart(2,'0')+'–'+String(h+3).padStart(2,'0')+'h';
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const CLS={SAVE:'--alta',UPDATE:'--upd',BAJA:'--baja',REACTIVAR:'--react',otro:'--muted'};
+const CH={};
+function mkChart(id,cfg){if(typeof Chart==='undefined')return;if(CH[id])CH[id].destroy();const c=$(id);if(c)CH[id]=new Chart(c,cfg)}
+const OP=x=>({animation:false,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}},...x});
+const barC=(id,lb,d)=>mkChart(id,{type:'bar',data:{labels:lb,datasets:[{data:d,backgroundColor:css('--accent'),borderRadius:4}]},options:OP()});
+const dparts=f=>f.split('-').map(Number);
+
+function stats(l){
+  const hr=Array(24).fill(0),wd=Array(7).fill(0),dm=Array(31).fill(0),dy=new Map(),sl=new Set();
+  for(const x of l){
+    const h=parseInt(x.hora.slice(0,2),10),p=dparts(x.fecha),dt=new Date(p[0],p[1]-1,p[2]);
+    if(h>=0&&h<24)hr[h]++;
+    if(!isNaN(dt)){wd[(dt.getDay()+6)%7]++;if(p[2]>=1&&p[2]<=31)dm[p[2]-1]++}
+    dy.set(x.fecha,(dy.get(x.fecha)||0)+1);sl.add(x.fecha+' '+h)}
+  const mx=Math.max(...hr);let bw=0,bs=0;
+  for(let h=0;h<22;h++){const t=hr[h]+hr[h+1]+hr[h+2];if(t>bw){bw=t;bs=h}}
+  return{n:l.length,hr,wd,dm,dy,days:dy.size,slots:sl.size,peak:mx?hr.indexOf(mx):null,win:bw?bs:null,winN:bw}}
+
+function heat(l){
+  const m=Array.from({length:7},()=>Array(24).fill(0));let mx=1;
+  for(const x of l){const p=dparts(x.fecha),d=new Date(p[0],p[1]-1,p[2]),h=parseInt(x.hora.slice(0,2),10);if(isNaN(d)||!(h>=0&&h<24))continue;const v=++m[(d.getDay()+6)%7][h];if(v>mx)mx=v}
+  return`<div class="card"><h4>Mapa de calor · día de la semana × hora</h4><div style="overflow:auto"><div class="hm"><span></span>${HL.map(h=>`<s>${h}</s>`).join('')}${DIAS.map((d,i)=>`<span>${d}</span>`+m[i].map((v,h)=>`<u style="background:${v?`color-mix(in srgb,var(--accent) ${Math.round(15+85*v/mx)}%,transparent)`:'var(--line)'};${v&&v/mx>.6?'color:var(--accent-ink)':''}" title="${d} ${h}:00 → ${v}">${v||''}</u>`).join('')).join('')}</div></div></div>`}
+
+function brk(l,key,lbl,t){
+  const g=new Map();for(const x of l){const k=key(x);g.set(k,(g.get(k)||0)+1)}
+  const a=[...g].sort((p,q)=>q[1]-p[1]),m=a[0]?a[0][1]:1;
+  return`<div class="card"><h4>${t} <small>(${a.length})</small></h4><div class="sc">${a.map(([k,n])=>`<div class="rw"><span>${esc(lbl(k))}</span><b>${n}</b><em>${(n*100/l.length).toFixed(1)}%</em><div class="bar"><i style="width:${n*100/m}%"></i></div></div>`).join('')}</div></div>`}
+
+function renderCharts(){
+  const l=filtered(),v=$('v-g');
+  if(!l.length){v.innerHTML='<div class="card empty">Ningún movimiento coincide con los filtros. Quita alguno para ver más resultados.</div>';return}
+  const s=stats(l),mk=f=>f.slice(0,7);
+  const g=[...new Set(l.map(x=>x.actor))].map(u=>{const a=l.filter(x=>x.actor===u);return{u,a,s:stats(a)}});
+  const dias=[...s.dy].sort((a,b)=>a[0]<b[0]?-1:1),ms=[...new Set(l.map(x=>mk(x.fecha)))].sort(),accs=[...new Set(l.map(x=>x.accion))];
+  v.innerHTML=(typeof Chart==='undefined'?'<div class="card err">No se pudo cargar Chart.js (revisa tu conexión). Las listas y el mapa de calor sí se muestran.</div>':'')+
+  `<div class="stats">${[[l.length,'Movimientos'],[g.length,'Usuarios'],[s.days?(l.length/s.days).toFixed(1):'—','Mov. por día activo'],[hh(s.peak),'Hora pico'],[win(s.win),'Ventana de mayor carga']].map(([a,b])=>`<div class="stat"><small>${b}</small><strong style="font-size:${String(a).length>8?15:22}px">${esc(a)}</strong></div>`).join('')}</div>`+
+  `<div class="gr"><div class="card"><h4>Horas en que más carga movimientos</h4><div class="cv"><canvas id="c1"></canvas></div></div><div class="card"><h4>Por día de la semana</h4><div class="cv"><canvas id="c2"></canvas></div></div></div>`+
+  `<div class="card"><h4>Tendencia diaria</h4><div class="cv"><canvas id="c3"></canvas></div></div>`+heat(l)+
+  `<div class="gr">${brk(l,x=>x.actor,who,'Movimientos por quién realiza')}${brk(l,x=>x.accion,a=>mov(a)[0],'Por estatus / tipo de movimiento')}</div>`+
+  `<div class="card"><h4>Movimientos por tipo y mes</h4><div class="cv"><canvas id="p3"></canvas></div></div>`;
+  if(typeof Chart==='undefined')return;
+  Chart.defaults.color=css('--muted');Chart.defaults.borderColor=css('--line');Chart.defaults.font.family='"Public Sans",system-ui,sans-serif';
+  const AC=css('--accent');
+  barC('c1',HL,s.hr);barC('c2',DIAS,s.wd);
+  mkChart('c3',{type:'line',data:{labels:dias.map(d=>d[0]),datasets:[{data:dias.map(d=>d[1]),borderColor:AC,backgroundColor:`color-mix(in srgb,${AC} 25%,transparent)`,fill:true,tension:.3,pointRadius:2}]},options:OP()});
+  mkChart('p3',{type:'bar',data:{labels:ms,datasets:accs.map(a=>({label:mov(a)[0],data:ms.map(m=>l.filter(x=>x.accion===a&&mk(x.fecha)===m).length),backgroundColor:css(CLS[mov(a)[1]])}))},options:OP({plugins:{legend:{display:true}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true,ticks:{precision:0}}}})});}
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(TAB==='g'&&data.length)setTimeout(renderCharts,50)})}catch(e){}
+
+function upd(){renderRows();if(TAB==='g')renderCharts()}
+function tab(w){TAB=w;
+  [['u','t-u','v-u'],['g','t-g','v-g'],['b','t-b','v-b']].forEach(([k,t,v])=>{$(t).setAttribute('aria-selected',k===w);$(v).hidden=k!==w});
+  $('flt').hidden=w==='u';
+  if(w==='g')renderCharts()}
+$('t-u').onclick=()=>tab('u');$('t-g').onclick=()=>tab('g');$('t-b').onclick=()=>tab('b');
+$('users').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;$('fu').value=b.dataset.u;tab('b');renderRows()};
+['fu','fa','fd','fh','fq','fr'].forEach(i=>$(i).addEventListener('input',upd));
 $('exp').onclick=()=>{
   const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
   const csv='\ufefffecha,hora,usuario_id,nombre,movimiento,detalle\n'+filtered().map(x=>[x.fecha,x.hora,x.actor,nm(x.actor),x.mov[0],x.det].map(q).join(',')).join('\n');
